@@ -32,7 +32,17 @@ function decodeKey(key: string) {
 }
 
 export async function enableReminderPush(key: string) {
-  const registration = await getReminderPushRegistration();
+  let registration = await getReminderPushRegistration();
+  if (!registration?.active) {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error("Notifications are still being prepared. Try again in a moment.")), 10000); }),
+      ]);
+    } finally { clearTimeout(timeout); }
+  }
   if (!registration?.active) throw new Error("Reload Stash to finish setting up notifications.");
   const prior = await registration.pushManager.getSubscription();
   const subscription = prior ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(key) });

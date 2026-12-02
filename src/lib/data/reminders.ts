@@ -12,6 +12,18 @@ export type ReminderWithEntry = Reminder & {
   entry: { id: string; title: string | null; body: string | null; url: string | null; kind: string } | null;
 };
 
+export function useReminder(id: string | null) {
+  return useQuery({
+    queryKey: ["reminders", "detail", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await createClient().from("reminders").select("*").eq("id", id!).maybeSingle();
+      if (error) throw error;
+      return data as Reminder | null;
+    },
+  });
+}
+
 export const REPEAT_LABELS: Record<RepeatInterval, string> = {
   none: "Does not repeat",
   daily: "Every day",

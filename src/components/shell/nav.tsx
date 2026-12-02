@@ -1,13 +1,14 @@
 "use client";
 
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
   ChevronsLeft,
   ChevronsRight,
   Folder,
+  FileText,
   Hash,
   Images,
   Inbox,
@@ -23,12 +24,13 @@ import { useUser } from "@/lib/user-context";
 import { cn, isMac } from "@/lib/utils";
 import { VERSION_LABEL } from "@/lib/version";
 import { CollectionIcon } from "@/components/collections/collection-icon";
+import { useTitledEntries } from "@/lib/data/entries";
+import { useStash } from "./stash-context";
 
 const NAV = [
   { href: "/", label: "Inbox", icon: Inbox },
   { href: "/media", label: "Media", icon: Images },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/search", label: "Search", icon: Search },
   { href: "/collections", label: "Collections", icon: Folder },
 ];
 
@@ -139,6 +141,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               </div>
             </>
           )}
+          <TitledIdeas collapsed={collapsed} />
         </div>
       )}
 
@@ -167,8 +170,48 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <p className={cn("pt-1.5 text-[11px] text-muted-foreground/60 tabular-nums", !collapsed && "px-2.5")}>
           {collapsed ? VERSION_LABEL : `Stash ${VERSION_LABEL}`}
         </p>
+        <Link href="/search" title="Search" aria-label="Search ideas" aria-current={pathname === "/search" ? "page" : undefined}
+          className={cn("mt-2 flex h-10 items-center gap-2.5 rounded-lg text-sm text-muted-foreground hover:bg-accent hover:text-foreground", collapsed ? "w-9 justify-center" : "px-2.5", pathname === "/search" && "bg-accent text-foreground")}>
+          <Search className="size-[18px]" aria-hidden />
+          {!collapsed && <><span className="flex-1">Search</span><Kbd>{mod}K</Kbd></>}
+        </Link>
       </div>
     </aside>
+  );
+}
+
+function TitledIdeas({ collapsed }: { collapsed: boolean }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const { openEntry } = useStash();
+  const [desktop, setDesktop] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const collectionId = pathname.match(/^\/collections\/([^/]+)$/)?.[1];
+  const query = useTitledEntries(collectionId, desktop && !collapsed && expanded);
+  const ideas = query.data?.pages.flat() ?? [];
+  return (
+    <section className="mt-4" aria-label="Titled ideas">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex min-h-9 w-full items-center justify-between px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+        <span>{collectionId ? "Ideas in this collection" : "Recent ideas"}</span><span aria-hidden>{expanded ? "−" : "+"}</span>
+      </button>
+      {expanded && <>
+        {query.isLoading && <p className="px-2.5 py-2 text-xs text-muted-foreground">Loading ideas…</p>}
+        {query.isError && <button onClick={() => void query.refetch()} className="px-2.5 py-2 text-xs text-primary">Retry loading ideas</button>}
+        {ideas.map((idea) => <button key={idea.id} type="button" onClick={() => openEntry(idea.id)} title={idea.title}
+          className={cn("flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground", params.get("entry") === idea.id && "bg-accent text-foreground")}>
+          <FileText className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{idea.title}</span>
+        </button>)}
+        {!query.isLoading && !query.isError && !ideas.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">Notes with a title appear here.</p>}
+        {query.hasNextPage && <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} className="px-2.5 py-2 text-xs font-medium text-primary">{query.isFetchingNextPage ? "Loading…" : "More ideas"}</button>}
+      </>}
+    </section>
   );
 }
 

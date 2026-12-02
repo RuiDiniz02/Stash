@@ -151,6 +151,27 @@ export function useEntry(id: string | null) {
   });
 }
 
+export function useTitledEntries(collectionId?: string, enabled = true) {
+  const { id: userId } = useUser();
+  return useInfiniteQuery({
+    queryKey: ["entries", "titles", userId, collectionId ?? null],
+    enabled,
+    initialPageParam: 0,
+    getNextPageParam: (last: { id: string; title: string; updated_at: string }[], pages) => last.length === 40 ? pages.length : undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const supabase = createClient();
+      let query = collectionId
+        ? supabase.rpc("search_entries", { collection: collectionId, include_archived: false }).select("id,title,updated_at")
+        : supabase.from("entries").select("id,title,updated_at").eq("user_id", userId).eq("is_archived", false);
+      query = query.not("title", "is", null).neq("title", "");
+      const { data, error } = await query.order("updated_at", { ascending: false }).order("id", { ascending: false })
+        .range(pageParam * 40, pageParam * 40 + 39).abortSignal(signal);
+      if (error) throw error;
+      return data as { id: string; title: string; updated_at: string }[];
+    },
+  });
+}
+
 export function deriveKind(url: string | null, attachmentKinds: string[]): EntryKind {
   if (attachmentKinds.length) {
     const unique = new Set(attachmentKinds);

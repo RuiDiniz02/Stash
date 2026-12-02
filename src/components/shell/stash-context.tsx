@@ -29,6 +29,7 @@ export interface StashActions {
   openEntry: (id: string) => void;
   closeEntry: () => void;
   openReminder: (prefill?: ReminderPrefill) => void;
+  openBriefing: () => void;
 }
 
 export const StashContext = createContext<StashActions | null>(null);

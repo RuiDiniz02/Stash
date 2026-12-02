@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useReminders, useReminderMutations, type ReminderWithEntry } from "@/lib/data/reminders";
 import { useUser } from "@/lib/user-context";
 import { useStash } from "@/components/shell/stash-context";
+import { enableReminderPush, getReminderPushKey, getReminderPushRegistration, registeredReminderPush } from "@/lib/data/reminder-push";
 
 const SEEN_KEY = "stash-notified-v1";
 
@@ -31,7 +32,7 @@ function saveSeen(seen: Record<string, number>) {
 async function showSystemNotification(r: ReminderWithEntry) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const body = r.notes || r.entry?.title || r.entry?.body?.slice(0, 120) || r.entry?.url || "";
-  const data = { url: r.entry_id ? `/?entry=${r.entry_id}` : "/calendar" };
+  const data = { url: `/calendar?reminder=${encodeURIComponent(r.id)}` };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -60,6 +61,26 @@ export function ReminderScheduler() {
   const announcedOverdue = useRef(false);
   const actions = useRef({ toggleComplete, snooze, openEntry });
   actions.current = { toggleComplete, snooze, openEntry };
+
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const repair = async () => {
+      if (checking || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      checking = true;
+      try {
+        const registration = await getReminderPushRegistration();
+        if (!await registration?.pushManager.getSubscription()) return;
+        if (await registeredReminderPush()) return;
+        const key = await getReminderPushKey();
+        if (key && active) await enableReminderPush(key);
+      } catch { /* Settings lets the user retry registration explicitly. */ }
+      finally { checking = false; }
+    };
+    void repair();
+    window.addEventListener("online", repair);
+    return () => { active = false; window.removeEventListener("online", repair); };
+  }, [user.id]);
 
   useEffect(() => {
     if (!reminders) return;

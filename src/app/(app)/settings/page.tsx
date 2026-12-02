@@ -24,6 +24,7 @@ import { useUser } from "@/lib/user-context";
 import { ACCENTS, type Accent } from "@/lib/types";
 import { cn, errorMessage, formatBytes, isIOS, isMac, isStandalone } from "@/lib/utils";
 import { VERSION_LABEL } from "@/lib/version";
+import { VoiceSettings } from "@/components/voice/voice-settings";
 
 const ACCENT_HUES: Record<Accent, string> = {
   indigo: "oklch(0.55 0.19 268)",
@@ -46,6 +47,7 @@ export default function SettingsPage() {
       <div className="mx-auto max-w-2xl space-y-8 px-4 pt-4 pb-10 md:px-8">
         <Appearance />
         <Notifications />
+        <VoiceSettings />
         <InstallApp />
         <Storage />
         <DataAndAccount />
@@ -161,8 +163,11 @@ function Notifications() {
       const result = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       setPermission(result);
       if (result !== "granted") return;
-      if (key) {
-        await enableReminderPush(key);
+      if (supportsReminderPush()) {
+        const pushKey = key ?? await getReminderPushKey();
+        if (!pushKey) throw new Error("Background reminders are not ready. Try again in a moment.");
+        setKey(pushKey);
+        await enableReminderPush(pushKey);
         setRegistered(true);
         toast.success("Background reminders enabled on this device");
       } else {
@@ -188,13 +193,13 @@ function Notifications() {
         : enabled
           ? "This device can receive reminders while Stash is closed."
           : permission === "granted"
-            ? key ? "Browser permission is on. Enable background reminders for this device." : "System reminders are available while Stash is open."
-            : key ? "Enable reminders for this device, even when Stash is closed." : "Get notifications while Stash is open.";
+            ? "Browser permission is on. Enable background reminders for this device."
+            : "Enable reminders for this device, even when Stash is closed.";
 
   return (
     <Section title="Notifications" description="Choose how Stash reminds you on this device.">
       <Row label="Reminders" hint={hint}>
-        {!iosNeedsInstall && permission !== "denied" && permission !== "unsupported" && (permission === "default" || key || enabled) && (
+        {!iosNeedsInstall && permission !== "denied" && permission !== "unsupported" && (
           <Button size="sm" variant={enabled ? "outline" : "default"} onClick={() => void toggle()} disabled={busy || !ready}>
             {busy ? <Spinner /> : <Bell />} {enabled ? "Turn off background alerts" : "Enable"}
           </Button>

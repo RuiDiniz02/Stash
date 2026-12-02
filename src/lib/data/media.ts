@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { useUser } from "@/lib/user-context";
 import { instagramPost } from "@/lib/instagram";
+import { noteLinks } from "@/lib/note-links";
 import type { Attachment, LinkPreview } from "@/lib/types";
 
 interface MediaAttachment extends Attachment {
@@ -20,7 +21,7 @@ interface MediaInstagram {
 }
 
 type MediaItem = MediaAttachment | MediaInstagram;
-type InstagramEntry = MediaInstagram["entry"] & { url: string; created_at: string };
+type InstagramEntry = MediaInstagram["entry"] & { url: string | null; body: string | null; created_at: string };
 export type MediaFilter = "all" | "image" | "video" | "instagram";
 type MediaCursor = { attachments: number | null; instagram: number | null };
 type MediaPage = { items: MediaItem[]; next: MediaCursor };
@@ -47,8 +48,8 @@ async function loadAttachments(userId: string, filter: MediaFilter, ascending: b
 async function loadInstagram(userId: string, ascending: boolean, offset: number | null, signal: AbortSignal) {
   if (offset === null) return [];
   const { data, error } = await createClient().from("entries")
-    .select("id,title,url,link_preview,created_at")
-    .eq("user_id", userId).eq("is_archived", false).or(INSTAGRAM_FILTER)
+    .select("id,title,url,body,link_preview,created_at")
+    .eq("user_id", userId).eq("is_archived", false).or(`${INSTAGRAM_FILTER},body.ilike.%instagram.com/%`)
     .order("created_at", { ascending }).order("id", { ascending })
     .range(offset, offset + MEDIA_PAGE - 1).abortSignal(signal);
   if (error) throw error;
@@ -83,13 +84,16 @@ export function useMedia(kind: MediaFilter, order: "newest" | "oldest") {
           items.push(row);
         } else {
           postCount++;
-          let post = instagramPost(row.url);
-          if (post && !post.embedUrl && row.link_preview?.instagram_url) {
-            const resolved = instagramPost(row.link_preview.instagram_url);
-            if (resolved?.embedUrl) post = resolved;
-          }
-          if (post && (kind !== "video" || post.video)) {
-            items.push({ kind: "instagram", id: row.id, created_at: row.created_at, entry: row, post });
+          for (const link of noteLinks(row.url, row.body)) {
+            let post = instagramPost(link);
+            if (post && !post.embedUrl && row.link_preview?.instagram_url && link === row.url) {
+              const resolved = instagramPost(row.link_preview.instagram_url);
+              if (resolved?.embedUrl) post = resolved;
+            }
+            if (post && (kind !== "video" || post.video)) {
+              const primary = noteLinks(row.url, null)[0] === link;
+              items.push({ kind: "instagram", id: `${row.id}:${link}`, created_at: row.created_at, entry: { ...row, link_preview: primary ? row.link_preview : null }, post });
+            }
           }
         }
       }

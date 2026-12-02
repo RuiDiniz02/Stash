@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox, Plus } from "lucide-react";
 import { CollectionIcon } from "@/components/collections/collection-icon";
+import { CollectionDialog } from "@/components/collections/collection-dialog";
 import type { Collection } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ export function CaptureDestinations({
   const rail = useRef<HTMLDivElement>(null);
   const items = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (!wrapper.current || !rail.current || !items.current) return;
@@ -77,6 +79,10 @@ export function CaptureDestinations({
         </div>
       </div>
       {edges.overflow && <button type="button" aria-label="Scroll collections right" disabled={!edges.right} onClick={() => move(1)} className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent disabled:opacity-30"><ChevronRight className="size-4" /></button>}
+      <button type="button" disabled={disabled} onClick={() => setCreating(true)} aria-label="Create collection" title="Create collection" className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40">
+        <Plus className="size-4" aria-hidden />
+      </button>
+      <CollectionDialog open={creating} onOpenChange={setCreating} onCreated={(collection) => onSelect(collection.id)} />
     </div>
   );
 }
@@ -88,13 +94,50 @@ function DestinationButton({ label, selected, disabled, onClick, children }: {
   onClick: () => void;
   children: React.ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout>; held: boolean } | null>(null);
+  const dismiss = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (press.current) clearTimeout(press.current.timer);
+    if (dismiss.current) clearTimeout(dismiss.current);
+  }, []);
+
+  function cancelPress() {
+    if (press.current) clearTimeout(press.current.timer);
+  }
+
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={selected} disabled={disabled} onClick={onClick} className={cn(
-      "grid size-10 shrink-0 place-items-center rounded-full border border-transparent bg-muted text-muted-foreground",
+    <button type="button" aria-label={label} aria-pressed={selected} disabled={disabled}
+      data-expanded={expanded || undefined}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse") return;
+        cancelPress();
+        const state = { x: event.clientX, y: event.clientY, held: false, timer: setTimeout(() => {
+          state.held = true;
+          setExpanded(true);
+          if (dismiss.current) clearTimeout(dismiss.current);
+          dismiss.current = setTimeout(() => setExpanded(false), 2000);
+        }, 380) };
+        press.current = state;
+      }}
+      onPointerMove={(event) => {
+        const state = press.current;
+        if (state && Math.hypot(event.clientX - state.x, event.clientY - state.y) > 8) { cancelPress(); setExpanded(false); }
+      }}
+      onPointerUp={cancelPress}
+      onPointerCancel={() => { cancelPress(); setExpanded(false); }}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={() => {
+        if (press.current?.held) { press.current = null; return; }
+        setExpanded(false);
+        onClick();
+      }} className={cn(
+      "capture-destination flex h-10 shrink-0 items-center rounded-full border border-transparent bg-muted text-muted-foreground select-none [-webkit-touch-callout:none]",
       "transition-[box-shadow,background-color] hover:bg-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
       selected && "border-primary bg-primary-soft text-primary ring-2 ring-primary/25",
     )}>
-      {children}
+      <span className="grid size-10 shrink-0 place-items-center">{children}</span>
+      <span className="destination-label"><span className="block truncate pr-3 text-xs font-medium">{label}</span></span>
     </button>
   );
 }

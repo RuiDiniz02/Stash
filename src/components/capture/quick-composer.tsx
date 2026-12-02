@@ -136,14 +136,12 @@ export function QuickComposer({ collections }: { collections?: Collection[] }) {
   return (
     <div ref={dock} className="capture-dock">
       <div className="mx-auto w-full min-w-0 max-w-2xl">
-        {destinations.length > 0 && (
-          <CaptureDestinations
+        <CaptureDestinations
             collections={destinations}
             selected={selectedDestination}
             disabled={saving || !ready}
             onSelect={(id) => { setDestination(id); updateDraft(text, title, id ?? ""); }}
-          />
-        )}
+        />
         <form
           onSubmit={(event) => { event.preventDefault(); void submit(); }}
           className="min-w-0 rounded-[26px] border bg-card px-2.5 py-2 shadow-soft transition-[border-color,box-shadow] focus-within:border-ring/40"

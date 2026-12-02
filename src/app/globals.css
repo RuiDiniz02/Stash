@@ -264,6 +264,12 @@
   padding: 0.5rem 1rem;
   background: linear-gradient(transparent, var(--background) 25%);
 }
+.destination-label { max-width: 0; overflow: hidden; opacity: 0; transition: max-width 240ms ease, opacity 180ms ease; }
+.capture-destination[data-expanded] .destination-label,
+.capture-destination:focus-visible .destination-label { max-width: 180px; opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .capture-destination:hover .destination-label { max-width: 180px; opacity: 1; }
+}
 [data-keyboard-open] .capture-dock { bottom: var(--keyboard-inset, 0px); }
 [data-keyboard-open] .bottom-nav { visibility: hidden; }
 @media (max-width: 767px) {

@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { extractUrls } from "./note-links";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -20,12 +21,9 @@ export function formatDuration(seconds: number) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/i;
-
 /** First http(s) URL found in a piece of text. */
 export function extractUrl(text: string): string | null {
-  const match = text.match(URL_RE);
-  return match ? match[0] : null;
+  return extractUrls(text)[0] ?? null;
 }
 
 /** True when the text is nothing but a single URL. */

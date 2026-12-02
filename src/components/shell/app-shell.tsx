@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Upload } from "lucide-react";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { ReminderScheduler } from "@/components/reminders/reminder-scheduler";
+import { ReminderTarget } from "@/components/reminders/reminder-target";
 import { createClient } from "@/lib/supabase/client";
 import { SplashScreen } from "./splash";
 import { ConfirmHost } from "@/components/ui/confirm";
@@ -21,6 +22,7 @@ const COLLAPSE_KEY = "stash-sidebar-collapsed";
 const CaptureDialog = dynamic(() => import("@/components/capture/capture-dialog").then((m) => m.CaptureDialog), { ssr: false });
 const EntryDetailSheet = dynamic(() => import("@/components/entries/entry-detail").then((m) => m.EntryDetailSheet), { ssr: false });
 const ReminderDialog = dynamic(() => import("@/components/reminders/reminder-dialog").then((m) => m.ReminderDialog), { ssr: false });
+const BriefingDialog = dynamic(() => import("@/components/voice/briefing-dialog").then((m) => m.BriefingDialog), { ssr: false });
 
 function isEditable(el: EventTarget | null) {
   const node = el as HTMLElement | null;
@@ -59,6 +61,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [dragging, setDragging] = useState(false);
   const [captureUsed, setCaptureUsed] = useState(false);
   const [reminderUsed, setReminderUsed] = useState(false);
+  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [briefingUsed, setBriefingUsed] = useState(false);
   const dragDepth = useRef(0);
   const hasComposer = pathname === "/";
 
@@ -123,6 +127,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         setReminderUsed(true);
         setReminderOpen(true);
       },
+      openBriefing: () => { setBriefingUsed(true); setBriefingOpen(true); },
     }),
     [setParam, pathname, router, hasComposer],
   );
@@ -234,10 +239,12 @@ function Shell({ children }: { children: React.ReactNode }) {
       )}
       {entryId && <EntryDetailSheet entryId={entryId} onClose={actions.closeEntry} />}
       {reminderUsed && <ReminderDialog open={reminderOpen} onOpenChange={setReminderOpen} prefill={reminderPrefill} />}
+      {briefingUsed && <BriefingDialog open={briefingOpen} onOpenChange={setBriefingOpen} />}
       <ConfirmHost />
       <RealtimeSync />
       <OutboxSync />
       <ReminderScheduler />
+      <ReminderTarget />
       <OfflineBanner />
     </StashContext.Provider>
   );

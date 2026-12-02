@@ -61,7 +61,7 @@ Deno.serve(async (request) => {
             title: "Stash reminder",
             body: "You have a reminder due.",
             tag: `${job.reminder_id}:${new Date(job.due_at).toISOString()}`,
-            url: "/calendar?view=agenda",
+            url: `/calendar?reminder=${encodeURIComponent(job.reminder_id)}`,
           }),
           {
             TTL: 600,

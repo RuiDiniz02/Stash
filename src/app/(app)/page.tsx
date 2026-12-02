@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, Check, CheckSquare, Pin, Settings, SlidersHorizontal, Star, Tag, Inbox as InboxIcon } from "lucide-react";
+import { Archive, Check, CheckSquare, Headphones, Pin, Settings, SlidersHorizontal, Star, Tag, Inbox as InboxIcon } from "lucide-react";
 import { PageHeader } from "@/components/shell/nav";
 import { QuickComposer } from "@/components/capture/quick-composer";
 import { EntriesView, LayoutToggle, useLayoutPref } from "@/components/entries/entries-view";
@@ -12,6 +12,7 @@ import type { EntryView } from "@/lib/data/entries";
 import { cn } from "@/lib/utils";
 import { VERSION_LABEL } from "@/lib/version";
 import { useCollections } from "@/lib/data/collections";
+import { useStash } from "@/components/shell/stash-context";
 
 const VIEWS: { value: EntryView; label: string; icon: typeof InboxIcon }[] = [
   { value: "inbox", label: "All", icon: InboxIcon },
@@ -30,6 +31,7 @@ export default function InboxPage() {
 }
 
 function Inbox() {
+  const { openBriefing } = useStash();
   const [layout, setLayout] = useLayoutPref("inbox");
   const [view, setView] = useLocalState<EntryView>("stash-inbox-view", "inbox");
   const selection = useSelection()!;
@@ -41,6 +43,7 @@ function Inbox() {
         title="Inbox"
         actions={
           <>
+            <button type="button" onClick={openBriefing} aria-label="Listen to my week" title="Listen to my week" className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-accent"><Headphones className="size-[18px]" /></button>
             <button
               onClick={() => (selection.active ? selection.clear() : selection.start())}
               aria-pressed={selection.active}

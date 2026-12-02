@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useStash } from "@/components/shell/stash-context";
 import { useUser } from "@/lib/user-context";
 import { AttachmentAudio, AttachmentFile, MediaGrid } from "./media";
-import { LinkCard } from "./link-card";
+import { NoteLinks } from "./note-links";
 import { EntryActions } from "./entry-actions";
 import { useSelection } from "./selection";
 import { useEntryDnd, useInboxDnd } from "./dnd";
@@ -153,7 +153,7 @@ export const EntryCard = memo(function EntryCard({
         </p>
       )}
 
-      {entry.url && <LinkCard url={entry.url} preview={entry.link_preview} interactive={false} compact={!isGrid && visual.length > 0} className={cn("pointer-events-none", !isGrid && "max-w-md")} />}
+      <NoteLinks url={entry.url} body={entry.body} preview={entry.link_preview} interactive={false} compact={!isGrid && visual.length > 0} className={cn("pointer-events-none", !isGrid && "max-w-md")} />
 
       {entry.description && <p className="line-clamp-3 text-sm text-muted-foreground">{entry.description}</p>}
 

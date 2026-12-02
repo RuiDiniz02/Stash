@@ -3,7 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, isPast } from "date-fns";
-import { Bell, Check, Link2, Paperclip, Pencil, Plus, RefreshCw, Repeat, Trash2, X } from "lucide-react";
+import { Bell, Check, Link2, Paperclip, Plus, RefreshCw, Repeat, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,8 @@ import type { Attachment, Entry } from "@/lib/types";
 import { cn, errorMessage, extractUrl, formatBytes } from "@/lib/utils";
 import { useStash } from "@/components/shell/stash-context";
 import { AttachmentAudio, AttachmentFile, AttachmentImage, AttachmentVideoThumb } from "./media";
-import { LinkCard, detectProvider } from "./link-card";
+import { detectProvider } from "./link-card";
+import { NoteLinks } from "./note-links";
 import { EntryActions } from "./entry-actions";
 import { RelatedIdeas } from "./related-ideas";
 
@@ -50,7 +51,7 @@ export function EntryDetailSheet({ entryId, onClose }: { entryId: string | null;
 
   return (
     <Dialog open={!!entryId} onOpenChange={(o) => { if (!o) void afterSaving(onClose); }}>
-      <DialogContent variant="right" hideClose overlayClassName="bg-black/20 backdrop-blur-0 sm:bg-black/10" aria-describedby={undefined}>
+      <DialogContent variant="right" hideClose onOpenAutoFocus={(event) => event.preventDefault()} overlayClassName="bg-black/20 backdrop-blur-0 sm:bg-black/10" aria-describedby={undefined}>
         {entryId && <EntryDetail key={entryId} entryId={entryId} editorRef={editor} onClose={() => void afterSaving(onClose)} onDiscard={onClose} onOpenRelated={(id) => void afterSaving(() => openEntry(id))} />}
       </DialogContent>
     </Dialog>
@@ -69,17 +70,6 @@ function EntryDetail({
   const { data: entry, isLoading, error, refetch } = useEntry(entryId);
   const user = useUser();
   const editable = entry?.user_id === user.id;
-  const [mobileEditing, setMobileEditing] = useState(false);
-  const [finishing, setFinishing] = useState(false);
-
-  async function finishEditing() {
-    setFinishing(true);
-    try {
-      if (await editorRef.current?.save()) setMobileEditing(false);
-    } finally {
-      setFinishing(false);
-    }
-  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -90,27 +80,11 @@ function EntryDetail({
         <DialogTitle className="flex-1 truncate px-1 text-sm font-medium text-muted-foreground">
           {entry ? format(new Date(entry.created_at), "EEEE, d MMM yyyy · HH:mm") : "Entry"}
         </DialogTitle>
-        {editable && (
-          <button
-            type="button"
-            onClick={() => mobileEditing ? void finishEditing() : setMobileEditing(true)}
-            disabled={finishing}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-primary hover:bg-primary-soft disabled:opacity-65 md:hidden"
-          >
-            {mobileEditing ? <Check className="size-4" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
-            {mobileEditing ? "Done" : "Edit"}
-          </button>
-        )}
         {entry && <EntryActions entry={entry} />}
       </div>
       {entry && (
-        <p id="note-save-hint" className={cn("shrink-0 border-b bg-muted/30 px-5 py-2.5 text-xs leading-normal text-muted-foreground", editable && !mobileEditing && "hidden md:block")}>
-          {editable ? (
-            <>
-              <span className="hidden md:inline">Click outside the note to save automatically.</span>
-              <span className="md:hidden">Tap Done when you’ve finished editing.</span>
-            </>
-          ) : "Shared note · View only"}
+        <p id="note-save-hint" className="shrink-0 border-b bg-muted/30 px-5 py-2.5 text-xs leading-normal text-muted-foreground">
+          {editable ? "Tap the text to write. Changes save automatically." : "Shared note · View only"}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -123,18 +97,17 @@ function EntryDetail({
         )}
         {error && <ErrorState error={error} onRetry={() => refetch()} />}
         {!isLoading && !error && !entry && <p className="p-8 text-center text-sm text-muted-foreground">This entry no longer exists.</p>}
-        {entry && <EntryEditor key={entry.id} entry={entry} readOnly={!editable} mobileEditing={mobileEditing} ref={editorRef} onDiscard={onDiscard} onOpenRelated={onOpenRelated} />}
+        {entry && <EntryEditor key={entry.id} entry={entry} readOnly={!editable} ref={editorRef} onDiscard={onDiscard} onOpenRelated={onOpenRelated} />}
       </div>
     </div>
   );
 }
 
 function EntryEditor({
-  entry, readOnly, mobileEditing, ref, onDiscard, onOpenRelated,
+  entry, readOnly, ref, onDiscard, onOpenRelated,
 }: {
   entry: Entry;
   readOnly: boolean;
-  mobileEditing: boolean;
   ref: Ref<{ save: () => Promise<boolean> }>;
   onDiscard: () => void;
   onOpenRelated: (id: string) => void;
@@ -145,9 +118,17 @@ function EntryEditor({
   const { openReminder } = useStash();
   const reminders = useReminderMutations(user.id);
   const commands = useEntryCommands();
-  const [title, setTitle] = useState(entry.title ?? "");
-  const [body, setBody] = useState(entry.body ?? "");
-  const [url, setUrl] = useState(entry.url ?? "");
+  const draftKey = `stash-edit-v1:${user.id}:${entry.id}`;
+  const [initial] = useState(() => {
+    if (!readOnly) try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "null");
+      if (saved && [saved.title, saved.body, saved.url].every((field) => typeof field === "string")) return saved as { title: string; body: string; url: string };
+    } catch { /* The editor also works without local storage. */ }
+    return { title: entry.title ?? "", body: entry.body ?? "", url: entry.url ?? "" };
+  });
+  const [title, setTitle] = useState(initial.title);
+  const [body, setBody] = useState(initial.body);
+  const [url, setUrl] = useState(initial.url);
   const [collectionIds, setCollectionIds] = useState(entry.collection_ids);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -155,6 +136,7 @@ function EntryEditor({
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  const bodyInput = useRef<HTMLTextAreaElement>(null);
   const savedFields = useRef({ title: entry.title, body: entry.body, url: entry.url });
   const draft = useRef({ title, body, url });
   const saving = useRef<Promise<boolean> | null>(null);
@@ -164,6 +146,30 @@ function EntryEditor({
 
   // Keep local fields in sync when the entry changes on another device.
   useEffect(() => setCollectionIds(entry.collection_ids), [entry.collection_ids]);
+
+  useEffect(() => {
+    const current = draft.current;
+    const saved = savedFields.current;
+    const clean = (current.title.trim() || null) === saved.title && (current.body || null) === saved.body && (current.url.trim() || null) === saved.url;
+    if (!clean || saving.current) return;
+    savedFields.current = { title: entry.title, body: entry.body, url: entry.url };
+    draft.current = { title: entry.title ?? "", body: entry.body ?? "", url: entry.url ?? "" };
+    setTitle(draft.current.title);
+    setBody(draft.current.body);
+    setUrl(draft.current.url);
+  }, [entry.title, entry.body, entry.url]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    const timer = setTimeout(() => void flushEdits(), 750);
+    return () => clearTimeout(timer);
+  }, [title, body, url, readOnly]);
+
+  useEffect(() => {
+    const save = () => { if (document.visibilityState === "hidden") void flushEdits(); };
+    document.addEventListener("visibilitychange", save);
+    return () => document.removeEventListener("visibilitychange", save);
+  }, []);
 
   const visual = entry.attachments.filter((a) => a.kind === "image" || a.kind === "video");
   const audio = entry.attachments.filter((a) => a.kind === "audio");
@@ -190,7 +196,7 @@ function EntryEditor({
             />
           </div>
         )}
-        {entry.url && <LinkCard url={entry.url} preview={entry.link_preview} />}
+        <NoteLinks url={entry.url} body={entry.body} preview={entry.link_preview} />
         {visual.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
             {visual.map((att, index) => (
@@ -221,6 +227,7 @@ function EntryEditor({
 
   function edit(field: "title" | "body" | "url", value: string) {
     draft.current[field] = value;
+    try { localStorage.setItem(draftKey, JSON.stringify(draft.current)); } catch { /* Keep editing if storage is unavailable. */ }
     if (field === "title") setTitle(value);
     if (field === "body") setBody(value);
     if (field === "url") setUrl(value);
@@ -237,7 +244,7 @@ function EntryEditor({
     async function saveChanges() {
       do {
         acceptQueuedEdits.current = false;
-        const current = draft.current;
+        const current = { ...draft.current };
         const nextUrl = current.url.trim() ? extractUrl(current.url.trim()) : null;
         const next = { title: current.title.trim() || null, body: current.body || null, url: nextUrl };
         if (current.url.trim() && !nextUrl) {
@@ -261,6 +268,9 @@ function EntryEditor({
           if (!navigator.onLine) throw new Error("You're offline. Reconnect and try again.");
           await update.mutateAsync({ id: entry.id, patch });
           savedFields.current = next;
+          if (current.title === draft.current.title && current.body === draft.current.body && current.url === draft.current.url) {
+            try { localStorage.removeItem(draftKey); } catch { /* Saved remotely. */ }
+          }
           if (patch.url) {
             void refreshLinkPreview(entry.id, patch.url).then(() => invalidateData(qc)).catch(() => undefined);
           }
@@ -281,10 +291,6 @@ function EntryEditor({
     } finally {
       saving.current = null;
     }
-  }
-
-  function saveOnDesktopBlur() {
-    if (window.matchMedia("(min-width: 768px)").matches) void flushEdits();
   }
 
   async function onCollections(next: string[]) {
@@ -318,17 +324,11 @@ function EntryEditor({
 
   return (
     <div className="space-y-6 p-5 pb-safe">
-      {!mobileEditing && (title || body) && (
-        <div className="space-y-2 md:hidden">
-          {title && <h2 className="wrap-anywhere text-xl font-semibold tracking-tight">{title}</h2>}
-          {body && <p className={noteText}>{body}</p>}
-        </div>
-      )}
-      <div className={cn("space-y-1", !mobileEditing && "hidden md:block")}>
+      <div className="space-y-2">
         <input
           value={title}
           onChange={(e) => edit("title", e.target.value)}
-          onBlur={saveOnDesktopBlur}
+          onBlur={() => void flushEdits()}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
           placeholder="Untitled"
           maxLength={300}
@@ -336,13 +336,14 @@ function EntryEditor({
           aria-describedby="note-save-hint"
           className="w-full bg-transparent text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/50"
         />
-        <div className={cn("grid min-h-14 min-w-0", noteText)}>
+        <div className={cn("-mx-2 grid min-h-28 min-w-0 rounded-xl bg-muted/25 px-2 py-2 transition-colors focus-within:bg-primary-soft", noteText)}>
           <div aria-hidden className="invisible col-start-1 row-start-1 min-w-0">{body}{"\n "}</div>
           <textarea
+            ref={bodyInput}
             value={body}
             onChange={(e) => edit("body", e.target.value)}
-            onBlur={saveOnDesktopBlur}
-            placeholder="Add a note…"
+            onBlur={() => void flushEdits()}
+            placeholder="Write your idea here…"
             maxLength={50000}
             rows={1}
             aria-label="Note"
@@ -350,6 +351,11 @@ function EntryEditor({
             className="col-start-1 row-start-1 h-full min-h-0 w-full min-w-0 resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground/50"
           />
         </div>
+        <button type="button" className="min-h-11 text-xs text-muted-foreground hover:text-foreground" onClick={() => {
+          const node = bodyInput.current;
+          node?.focus();
+          node?.setSelectionRange(body.length, body.length);
+        }}>Continue writing…</button>
         <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {saveStatus === "saving" ? "Saving changes…" : saveStatus === "saved" ? (
             <><Check className="size-3.5 animate-pop text-success" aria-hidden /> Changes saved</>
@@ -360,7 +366,7 @@ function EntryEditor({
             <p className="text-destructive" role="alert">{saveError}</p>
             <div className="flex flex-wrap gap-4">
               <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => void flushEdits()}>Retry save</button>
-              <button className="text-muted-foreground underline-offset-2 hover:underline" onClick={onDiscard}>Close without saving</button>
+              <button className="text-muted-foreground underline-offset-2 hover:underline" onClick={() => { try { localStorage.removeItem(draftKey); } catch { /* Storage unavailable. */ } onDiscard(); }}>Discard local changes</button>
             </div>
           </div>
         )}
@@ -385,7 +391,6 @@ function EntryEditor({
 
       {entry.url && (
         <div className="space-y-2">
-          <LinkCard url={entry.url} preview={entry.link_preview} />
           <button
             onClick={async () => {
               setRefreshing(true);
@@ -404,6 +409,8 @@ function EntryEditor({
           </button>
         </div>
       )}
+
+      <NoteLinks url={url} body={body} preview={url === entry.url ? entry.link_preview : undefined} />
 
       {visual.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
